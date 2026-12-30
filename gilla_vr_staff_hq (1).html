@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>GILLA VR — Staff HQ</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#080d17;color:#fff;font-family:system-ui,Arial}
+canvas{display:block}
+#overlay{position:fixed;inset:0;pointer-events:none;z-index:2}
+#brand{position:absolute;top:14px;left:16px;background:#071321d9;border:1px solid #65f4ff66;border-radius:10px;padding:9px 12px;font-weight:900;letter-spacing:2px;color:#65f4ff}
+#help{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:#071321e8;border:1px solid #65f4ff66;border-radius:10px;padding:10px 14px;text-align:center;font-size:12px;max-width:90vw}
+#toast{position:absolute;top:15%;left:50%;transform:translateX(-50%);background:#111d30;border:1px solid #65f4ff;padding:10px 15px;border-radius:10px;opacity:0;transition:opacity .2s}
+#panel{pointer-events:auto;display:none;position:absolute;right:14px;top:50%;transform:translateY(-50%);width:min(340px,90vw);max-height:75vh;overflow:auto;background:#091321f2;border:1px solid #b88cff;border-radius:15px;padding:15px;box-shadow:0 0 35px #9b5bff55}
+#panel.show{display:block}
+#panel h2{margin:0 0 10px;color:#d6baff;font-size:18px}
+button{background:#1a2940;color:white;border:1px solid #617b9b;border-radius:8px;padding:9px 11px;margin:4px;cursor:pointer}
+button:hover{border-color:#65f4ff}
+.row{display:flex;flex-wrap:wrap;gap:4px}
+.note{font-size:11px;color:#a9bad0;line-height:1.4}
+#start{position:fixed;inset:0;z-index:5;background:radial-gradient(ellipse,#172946,#070b14 70%);display:grid;place-items:center}
+.card{width:min(540px,calc(100vw - 34px));padding:25px;text-align:center;background:#081321f2;border:1px solid #65f4ff66;border-radius:20px}
+.card h1{font-size:clamp(36px,8vw,60px);color:#65f4ff;letter-spacing:6px;margin:0}
+.card p{color:#bac9d9;line-height:1.5}
+#enter{background:linear-gradient(100deg,#27677b,#5b3690);border:0;padding:12px 22px;font-weight:800}
+#vrbutton{position:fixed!important;bottom:16px!important;left:50%!important;transform:translateX(-50%)!important;z-index:4}
+</style>
+</head>
+<body>
+<div id="overlay">
+ <div id="brand">GILLA // VR STAFF HQ</div>
+ <div id="help">VR: Left stick move · Right stick turn · Trigger interact · A / X opens staff menu</div>
+ <div id="toast"></div>
+ <div id="panel"><h2 id="paneltitle">STAFF CONSOLE</h2><div id="panelbody"></div><p class="note">Preview-only staff controls. Actions affect simulated test players, not real users.</p><button id="close">Close panel</button></div>
+</div>
+<div id="start"><div class="card">
+ <h1>GILLA VR</h1>
+ <p><b>Virtual reality staff headquarters</b><br>Explore the lobby, enter the staff room, find the glowing vent and emerge inside the giant moderation chamber.</p>
+ <p class="note">Made for WebXR headsets such as Meta Quest. Open this page in the headset browser, then press ENTER and choose “Enter VR”. A secure HTTPS host is required for WebXR.</p>
+ <button id="enter">ENTER WORLD</button>
+</div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import {VRButton} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
+
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x091321);scene.fog=new THREE.Fog(0x091321,30,100);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,150);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.shadowMap.enabled=true;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x9bcfff,0x1b2034,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(-12,22,12);sun.castShadow=true;scene.add(sun);
+const material=(color,emissive=0)=>new THREE.MeshStandardMaterial({color,roughness:.72,emissive,emissiveIntensity:1});
+const floor=material(0x182536),wall=material(0x26394e),dark=material(0x0b1422),cyan=material(0x32d9ed,0x087a91),purple=material(0x9558e5,0x4c1e88),red=material(0xe84b67,0x641328),green=material(0x8ce86b,0x285d1d);
+function box(x,y,z,w,h,d,m){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+function room(cx,cz,w,d,h=7){
+ box(cx,-.35,cz,w,.7,d,floor);
+ box(cx,h/2,cz-d/2,w,h,.5,wall);box(cx,h/2,cz+d/2,w,h,.5,wall);
+ box(cx-w/2,h/2,cz,.5,h,d,wall);box(cx+w/2,h/2,cz,.5,h,d,wall);
+}
+function sign(text,x,y,z,color='#65f4ff',scale=1){
+ const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d');ctx.fillStyle='#071321';ctx.fillRect(0,0,512,128);ctx.strokeStyle=color;ctx.lineWidth=5;ctx.strokeRect(3,3,506,122);ctx.fillStyle=color;ctx.font='bold 43px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,64);
+ const tex=new THREE.CanvasTexture(c),sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex}));sp.position.set(x,y,z);sp.scale.set(7*scale,1.75*scale,1);scene.add(sp);
+}
+room(0,0,24,24);room(28,0,16,16);room(28,30,34,30,11);
+sign('GILLA LOBBY',0,4.8,-11.4);sign('STAFF ONLY',28,5,-7.7,'#c5a0ff');
+sign('GIANT MODERATION HQ',28,8.5,15.2,'#d0a5ff',1.1);
+box(16,3.5,0, .5,7,16,wall);box(16,3.5,-3.5,.6,7,5,wall);box(16,3.5,3.5,.6,7,5,wall);
+box(28,.08,5.7,3,.15,3,dark);for(let i=0;i<5;i++)box(28,.15+i*.02,5.7,2.8-i*.3,.04,2.8-i*.3,cyan);
+sign('VENT ↓',28,2.4,5.5,'#65f4ff',.6);
+box(28,.1,30,14,.2,8,purple);
+for(let i=0;i<5;i++){let x=18+i*5;box(x,2.2,17,3.7,3.2,.5,wall);box(x,2.5,16.7,3.2,1.7,.12,i%2?purple:cyan);box(x,.7,17,3,.3,1.8,dark)}
+box(28,.8,39,12,1.5,2,wall);sign('STAFF CONSOLES',28,3.1,38.7,'#65f4ff',.8);
+for(let x=16;x<=40;x+=6)for(let z=18;z<=42;z+=8)box(x,10.2,z,2,.12,2,cyan);
+const interactables=[
+ {pos:new THREE.Vector3(25,2,38),name:'MODERATION MENU',kind:'mod'},
+ {pos:new THREE.Vector3(31,2,38),name:'OP POWERS',kind:'op'}
+];
+const players=['NovaGorilla','BlueBanana','MossyMonke','PixelApe'].map(name=>({name,muted:false,banned:false}));
+const panel=document.querySelector('#panel'),body=document.querySelector('#panelbody');
+let currentTab='mod',fly=false,ghost=false,fast=false,giant=false,playerPosition=new THREE.Vector3(0,0,7),playerYaw=0;
+const toast=t=>{const el=document.querySelector('#toast');el.textContent=t;el.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.opacity=0,1700)};
+function renderPanel(tab){
+ currentTab=tab;body.innerHTML='';document.querySelector('#paneltitle').textContent=tab==='mod'?'🔴 MODERATION MENU':'🟣 OP POWERS MENU';
+ const tabs=document.createElement('div');tabs.className='row';
+ for(const [name,id] of [['Moderation','mod'],['OP powers','op']]){const b=document.createElement('button');b.textContent=name;b.onclick=()=>renderPanel(id);tabs.append(b)}body.append(tabs);
+ if(tab==='mod'){
+  players.forEach((p,i)=>{const card=document.createElement('div');card.style.cssText='padding:9px;margin:7px 0;background:#111d30;border-radius:9px';card.innerHTML='<b>'+p.name+'</b> <small style="color:#b9c9d8">'+(p.banned?'BANNED':p.muted?'MUTED':'ACTIVE')+'</small>';
+   const row=document.createElement('div');row.className='row';
+   for(const [label,fn] of [[p.muted?'Unmute':'Mute',()=>p.muted=!p.muted],[p.banned?'Unban':'Ban',()=>p.banned=!p.banned],['Kick',()=>players.splice(i,1)]]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{fn();renderPanel('mod');toast(label+' applied to '+p.name)};row.append(b)}card.append(row);body.append(card);
+  });
+ }else{
+  const powers=[['Flight',()=>fly=!fly,()=>fly],['Ghost mode',()=>ghost=!ghost,()=>ghost],['Super speed',()=>fast=!fast,()=>fast],['Giant mode',()=>{giant=!giant;camera.fov=giant?100:75;camera.updateProjectionMatrix()},()=>giant],['Teleport to giant HQ',()=>{playerPosition.set(28,0,23);toast('Teleported to giant HQ')},()=>false],['Reset powers',()=>{fly=ghost=fast=giant=false;camera.fov=75;camera.updateProjectionMatrix()},()=>false]];
+  powers.forEach(([label,fn,state])=>{const b=document.createElement('button');b.style.width='100%';b.textContent=label+'  '+(state()?'ON':'›');b.onclick=()=>{fn();renderPanel('op')};body.append(b)});
+ }
+}
+document.querySelector('#close').onclick=()=>panel.classList.remove('show');
+function openPanel(tab='mod'){renderPanel(tab);panel.classList.add('show')}
+document.querySelector('#enter').onclick=()=>{document.querySelector('#start').style.display='none';renderer.xr.enabled=true};
+const vrButton=VRButton.createButton(renderer);vrButton.id='vrbutton';document.body.appendChild(vrButton);
+// XR controllers: trigger ray interaction; A/X opens menu. Left thumbstick moves, right thumbstick turns.
+const controllers=[];
+for(let i=0;i<2;i++){
+ const c=renderer.xr.getController(i);scene.add(c);controllers.push(c);
+ const rayLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-5)]),new THREE.LineBasicMaterial({color:i===0?0x65f4ff:0xb88cff}));c.add(rayLine);
+ c.addEventListener('selectstart',()=>interactFromController(c));
+ c.addEventListener('connected',e=>{c.userData.handedness=e.data.handedness});
+}
+function interactFromController(c){
+ const origin=new THREE.Vector3();c.getWorldPosition(origin);const dir=new THREE.Vector3(0,0,-1).applyQuaternion(c.quaternion);
+ const ray=new THREE.Raycaster(origin,dir,0,7);const hits=ray.intersectObjects(scene.children,true);
+ if(hits.length){const point=hits[0].point;if(point.z>35&&point.z<42){openPanel(point.x<28?'mod':'op');return}if(point.z>4&&point.z<8&&Math.abs(point.x-28)<2.5){playerPosition.set(28,0,23);toast('Vent crawl complete — giant HQ!');return}}
+ // Aim at console zone to open it even if the ray hits a nearby decorative surface.
+ if(playerPosition.z>15){openPanel('mod')}else if(Math.abs(playerPosition.x-28)<7&&playerPosition.z>2){playerPosition.set(28,0,23);toast('Vent crawl complete')}
+}
+function getInput(){
+ const session=renderer.xr.getSession();if(!session)return;
+ for(const source of session.inputSources){
+  if(!source.gamepad)continue;const a=source.gamepad.axes||[];const hand=source.handedness;
+  if(hand==='left'&&a.length>=2){const x=a[2]??a[0],y=a[3]??a[1];const f=new THREE.Vector3(-Math.sin(playerYaw),0,-Math.cos(playerYaw));const r=new THREE.Vector3(Math.cos(playerYaw),0,-Math.sin(playerYaw));const v=f.multiplyScalar(-y).add(r.multiplyScalar(x));if(v.lengthSq()>.02){v.normalize().multiplyScalar((fast?8:3.3)*.035);playerPosition.add(v)}}
+  if(hand==='right'&&a.length>=2){const x=a[2]??a[0];if(Math.abs(x)>.65)playerYaw-=x*.035}
+  if(source.gamepad.buttons?.[4]?.pressed||source.gamepad.buttons?.[5]?.pressed){/* menu button handled by trigger/controller interaction */}
+ }
+ playerPosition.x=THREE.MathUtils.clamp(playerPosition.x,-10,45);playerPosition.z=THREE.MathUtils.clamp(playerPosition.z,-10,47);
+ if(playerPosition.x>18&&playerPosition.z<9)document.querySelector('#help').textContent='Staff room: move to the glowing floor vent and press a controller trigger.';
+ else if(playerPosition.z>14)document.querySelector('#help').textContent='Giant HQ: aim at the console and press trigger. Left stick move · Right stick turn.';
+ else document.querySelector('#help').textContent='Left stick move · Right stick turn · Trigger interact · Controller menu button for admin';
+}
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+ if(renderer.xr.isPresenting){getInput();const rig=renderer.xr.getCamera();rig.position.x+=playerPosition.x;rig.position.z+=playerPosition.z;rig.rotation.y+=playerYaw;}
+ renderer.render(scene,camera);
+});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script>
+</body>
+</html>
